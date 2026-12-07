@@ -150,7 +150,7 @@ predict.inz_ts <- function(object, var = NULL, h = 8, mult_fit = FALSE,
         min_t <- min(do.call("c", lapply(valid_key, function(i) {
             max(dplyr::left_join(key_data[i, ], x, by = key_vars, multiple = "all")$index)
         })))
-        interval <- getFromNamespace("interval_to_period", "feasts")(tsibble::interval(x))
+        interval <- interval_to_period(tsibble::interval(x))
         if (is.character(h)) {
             o_h <- as.integer(round(lubridate::as.period(h) / interval))
             h <- interval * as.integer(max_t - min_t) + lubridate::as.period(h)
@@ -207,6 +207,16 @@ predict.inz_ts <- function(object, var = NULL, h = 8, mult_fit = FALSE,
 
 use_urca <- function() {
     urca::plot
+}
+
+
+interval_to_period <- function(interval) {
+    with(interval, lubridate::years(year) +
+        lubridate::period(3 * quarter + month, units = "month") +
+        lubridate::weeks(week) + lubridate::days(day) +
+        lubridate::hours(hour) + lubridate::minutes(minute) +
+        lubridate::seconds(second) + lubridate::milliseconds(millisecond) +
+        lubridate::microseconds(microsecond) + lubridate::nanoseconds(nanosecond))
 }
 
 
