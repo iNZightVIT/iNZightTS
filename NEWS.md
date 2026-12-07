@@ -1,3 +1,7 @@
+# iNZightTS (development version)
+
+- remove use of an internal function from **feasts** when forecasting multiple series
+
 # iNZightTS 2.0.4
 
 - fix tsibble index-drop warning in forecast by explicitly selecting `index` column
