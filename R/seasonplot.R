@@ -74,16 +74,49 @@ seasonplot.inz_ts <- function(x, var = NULL, t = 0, mult_fit = FALSE,
             max(diff(extendrange(x[[as.character(var)[i]]])))
     }))
 
-    # quick fix: Compute y-axis limits based on actual season_effect values for each variable
-    # This ensures all data points are visible with 5% padding on each side
+    # Match additive right-panel y-span to the left panel while ensuring all
+    # seasonal effect values fit; multiplicative effects stay on their own
+    # per-variable ratio scale around 1.
+    eff_range_ls <- lapply(seq_along(var), function(i) {
+        d <- x_dcmp_ls[[i]]
+        season_col <- names(attributes(d)$seasons)
+        eff_cols <- intersect(c("season_effect", season_col), names(d))
+        eff_vals <- unlist(d[eff_cols], use.names = FALSE)
+        if (all(is.na(eff_vals))) {
+            return(NULL)
+        }
+        extendrange(range(eff_vals, na.rm = TRUE), f = 0.05)
+    })
+    if (!mult_fit) {
+        y_span <- vapply(seq_along(var), function(i) {
+            if (is.null(eff_range_ls[[i]])) {
+                y_span[i]
+            } else {
+                max(y_span[i], diff(eff_range_ls[[i]]))
+            }
+        }, numeric(1))
+    }
     eff_y_lim <- lapply(seq_along(var), function(i) {
-        season_eff_range <- range(x_dcmp_ls[[i]]$season_effect, na.rm = TRUE)
-        extendrange(season_eff_range, f = 0.05)
+        eff_padded <- eff_range_ls[[i]]
+        if (mult_fit) {
+            return(eff_padded)
+        }
+        target_span <- y_span[i]
+        if (is.null(eff_padded)) {
+            return(c(-0.5, 0.5) * target_span)
+        }
+        lim <- c(-0.5, 0.5) * target_span
+        if (eff_padded[1] < lim[1]) {
+            lim <- c(eff_padded[1], eff_padded[1] + target_span)
+        } else if (eff_padded[2] > lim[2]) {
+            lim <- c(eff_padded[2] - target_span, eff_padded[2])
+        }
+        lim
     })
     if (length(var) < 2) {
         p1 <- rlang::inject(ggtime::gg_season(x, !!sym(var), labels = l, !!!spec)) +
             geom_point() +
-            ggplot2::ylim(mean(range(x[[var]])) + c(-.5, .5) * y_span) +
+            ggplot2::ylim(mean(range(x[[var]], na.rm = TRUE)) + c(-.5, .5) * y_span) +
             ggplot2::labs(title = "Seasonal plot", x = "")
         if (tsibble::n_keys(x) > 1) {
             p1$facet$params$rows -> cols
@@ -98,7 +131,7 @@ seasonplot.inz_ts <- function(x, var = NULL, t = 0, mult_fit = FALSE,
         p_ls <- lapply(seq_along(var), function(i) {
             p1 <- rlang::inject(ggtime::gg_season(x, !!sym(var[i]), labels = l, !!!spec)) +
                 geom_point() +
-                ggplot2::ylim(mean(range(x[[var[i]]])) + c(-.5, .5) * y_span[i]) +
+                ggplot2::ylim(mean(range(x[[var[i]]], na.rm = TRUE)) + c(-.5, .5) * y_span[i]) +
                 ggplot2::labs(title = ifelse(i == 1L, "Seasonal plot", ""), x = "")
             if (tsibble::n_keys(x) > 1) {
                 p1$facet$params$rows -> cols
