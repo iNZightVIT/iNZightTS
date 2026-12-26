@@ -37,6 +37,52 @@ test_that("Season plot is OK", {
     expect_false(ggplotable(seasonplot(t)))
 })
 
+test_that("Season plot matches additive y-ranges without clipping", {
+    p_single <- suppressMessages(seasonplot(t))
+    l1_single <- ggplot2::layer_scales(p_single[[1]])$y$limits
+    l2_single <- ggplot2::layer_scales(p_single[[2]])$y$limits
+    expect_equal(diff(l1_single), diff(l2_single))
+    expect_equal(sum(l2_single), 0)
+
+    tm2 <- inzightts(visitorsM2, var = 2:5)
+    vars <- names(tm2)[-1]
+    p_multi <- seasonplot(tm2, vars)
+    dcmp_add <- iNZightTS:::season_effect(tm2, vars, 0, FALSE)
+    for (i in seq_along(vars)) {
+        l1 <- ggplot2::layer_scales(p_multi[[i]][[1]])$y$limits
+        l2 <- ggplot2::layer_scales(p_multi[[i]][[2]])$y$limits
+        expect_equal(diff(l1), diff(l2))
+        eff_r <- range(dcmp_add[[i]]$season_effect, na.rm = TRUE)
+        expect_gte(eff_r[1], l2[1])
+        expect_lte(eff_r[2], l2[2])
+        expect_silent(ggplot2::ggplot_build(p_multi[[i]][[2]]))
+    }
+
+    # Negated asymmetric series exercises lower-bound shift while preserving span
+    uk_neg <- visitorsM2 |>
+        dplyr::transmute(Time, UK = 60000 - United.Kingdom) |>
+        inzightts()
+    p_neg <- suppressMessages(seasonplot(uk_neg))
+    l1_neg <- ggplot2::layer_scales(p_neg[[1]])$y$limits
+    l2_neg <- ggplot2::layer_scales(p_neg[[2]])$y$limits
+    expect_equal(diff(l1_neg), diff(l2_neg))
+    expect_silent(ggplot2::ggplot_build(p_neg[[2]]))
+
+    # Multiplicative mode uses per-variable limits containing all seasonal effects
+    p_mult <- seasonplot(tm2, vars, mult_fit = TRUE)
+    dcmp_mult <- iNZightTS:::season_effect(tm2, vars, 0, TRUE)
+    mult_lims <- lapply(seq_along(vars), function(i) {
+        l2 <- ggplot2::layer_scales(p_mult[[i]][[2]])$y$limits
+        eff_r <- range(dcmp_mult[[i]]$season_effect, na.rm = TRUE)
+        expect_gt(l2[1], 0)
+        expect_gte(eff_r[1], l2[1])
+        expect_lte(eff_r[2], l2[2])
+        expect_silent(ggplot2::ggplot_build(p_mult[[i]][[2]]))
+        l2
+    })
+    expect_false(isTRUE(all.equal(mult_lims[[2]], mult_lims[[4]])))
+})
+
 test_that("Forecast is fine", {
     expect_s3_class(plot(predict(t, h = 8)), "ggplot")
     expect_s3_class(plot(predict(t, h = "2 years")), "ggplot")
